@@ -630,20 +630,24 @@ function openApp(){
   render();
 }
 function bootOff(){$('#boot').classList.remove('on')}
-function showLogin(msg){bootOff();aTab='bayar';TOKEN=null;D=null;A=null;store.del('vgc_t');store.del('vgc_r');closePay&&closePay();$('#app').classList.remove('on');$('#admin').classList.remove('on');$('#login').style.display='';$('#p').value='';$('#le').textContent=msg||'';$('#lb').disabled=false}
-function load(){
+function showLogin(msg){bootOff();aTab='bayar';TOKEN=null;D=null;A=null;store.del('vgc_t');store.del('vgc_r');store.del('vgc_d');store.del('vgc_a');closePay&&closePay();$('#app').classList.remove('on');$('#admin').classList.remove('on');$('#login').style.display='';$('#p').value='';$('#le').textContent=msg||'';$('#lb').disabled=false}
+/* Data terakhir disimpan pada peranti ni supaya buka app terus nampak data, kemudian dikemas kini di belakang tabir. Dipadam bila Keluar. */
+function busyEdit(){var a=document.activeElement;return !!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.id!=='ms')||$('#pm').classList.contains('on')}
+function cacheSet(k,v){try{store.set(k,JSON.stringify(v))}catch(e){}}
+function cacheGet(k){try{return JSON.parse(store.get(k)||'null')}catch(e){return null}}
+function load(bg){
   return call('apiBootstrap',TOKEN).then(function(r){
     if(r&&r.auth){showLogin('Sesi tamat. Login semula.');return false}
-    if(!r||!r.ok){toast((r&&r.error)||'Gagal tarik data.',true);return false}
-    D=r;openApp();return true;
-  }).catch(function(){toast('Tak dapat sambung. Cuba lagi.',true);return false});
+    if(!r||!r.ok){if(!bg)toast((r&&r.error)||'Gagal tarik data.',true);return false}
+    D=r;cacheSet('vgc_d',r);if(bg&&busyEdit())return true;openApp();return true;
+  }).catch(function(){toast(bg?'Tak dapat sambung. Papar data terakhir.':'Tak dapat sambung. Cuba lagi.',true);return false});
 }
 $('#lf').addEventListener('submit',function(e){
   e.preventDefault();var b=$('#lb');b.disabled=true;$('#le').textContent='';b.textContent='Sekejap…';
   call('apiLogin',$('#u').value.trim(),$('#p').value).then(function(r){
     b.textContent='Log masuk';
     if(!r||!r.ok){$('#le').textContent=(r&&r.error)||'Gagal login.';b.disabled=false;return}
-    TOKEN=r.token;store.set('vgc_t',TOKEN);store.set('vgc_r',r.role==='admin'?'admin':'f');$('#p').value='';b.disabled=false;
+    store.del('vgc_d');store.del('vgc_a');TOKEN=r.token;store.set('vgc_t',TOKEN);store.set('vgc_r',r.role==='admin'?'admin':'f');$('#p').value='';b.disabled=false;
     $('#le').textContent='Tarik data…';(r.role==='admin'?loadAdmin():load()).then(function(ok){if(!ok)$('#le').textContent=''});
   }).catch(function(){b.textContent='Log masuk';b.disabled=false;$('#le').textContent='Tak dapat sambung. Cuba lagi.'});
 });
@@ -700,13 +704,17 @@ document.addEventListener('submit',function(e){
 
 /* ================= ADMIN (Coach Am) ================= */
 var A=null,aSel=null,aJ='ads',aPay=null;
-function loadAdmin(){
+function loadAdmin(bg){
   return call('apiAdminOverview',TOKEN).then(function(r){
     if(r&&r.auth){showLogin('Sesi tamat. Login semula.');return false}
-    if(!r||!r.ok){toast((r&&r.error)||'Gagal tarik data.',true);return false}
-    A=r;if(!aSel||!A.fighters.some(function(f){return f.key===aSel}))aSel=A.fighters[0].key;
-    bootOff();$('#login').style.display='none';$('#app').classList.remove('on');$('#admin').classList.add('on');renderAdmin();return true;
-  }).catch(function(){toast('Tak dapat sambung. Cuba lagi.',true);return false});
+    if(!r||!r.ok){if(!bg)toast((r&&r.error)||'Gagal tarik data.',true);return false}
+    A=r;cacheSet('vgc_a',r);if(bg&&busyEdit())return true;
+    showAdmin();return true;
+  }).catch(function(){toast(bg?'Tak dapat sambung. Papar data terakhir.':'Tak dapat sambung. Cuba lagi.',true);return false});
+}
+function showAdmin(){
+  if(!aSel||!A.fighters.some(function(f){return f.key===aSel}))aSel=A.fighters[0].key;
+  bootOff();$('#login').style.display='none';$('#app').classList.remove('on');$('#admin').classList.add('on');renderAdmin();
 }
 function aF(){return A.fighters.filter(function(f){return f.key===aSel})[0]}
 var AVC={amsyar:'#0a7aff',aqmal:'#af52de',aidil:'#14a3b8',meor:'#ff2d55'};
@@ -831,9 +839,18 @@ $('#admin').addEventListener('click',function(e){
 $('#ar').onclick=function(){loadAdmin().then(function(ok){if(ok)toast('Dikemas kini')})};
 $('#alo').onclick=function(){var t=TOKEN;showLogin('');call('apiLogout',t).catch(function(){})};
 
-/* auto-login: sesi kekal 14 hari pada peranti ni. Tunjuk skrin memuatkan (bukan login) sementara tunggu. */
-(function(){var t=store.get('vgc_t');if(t&&(HOSTED||(window.google&&google.script))){TOKEN=t;$('#le').textContent='';$('#login').style.display='none';$('#boot').classList.add('on');
-  (store.get('vgc_r')==='admin'?loadAdmin():load()).then(function(ok){if(!ok&&!D&&!A){TOKEN=null;bootOff();$('#login').style.display='';$('#le').textContent='Tak dapat sambung. Cuba lagi.'}})}})();
+/* auto-login: sesi kekal 14 hari pada peranti ni. Kalau ada data terakhir, papar terus lepas tu kemas kini di belakang tabir. */
+(function(){var t=store.get('vgc_t');if(!(t&&(HOSTED||(window.google&&google.script))))return;
+  TOKEN=t;$('#le').textContent='';$('#login').style.display='none';
+  var adm=store.get('vgc_r')==='admin',c=cacheGet(adm?'vgc_a':'vgc_d'),shown=false;
+  if(c&&c.ok){
+    try{if(adm){A=c;showAdmin()}else{D=c;openApp()}shown=true}catch(e){shown=false;D=null;A=null}
+  }
+  if(!shown)$('#boot').classList.add('on');
+  (adm?loadAdmin(shown):load(shown)).then(function(ok){
+    if(!ok&&!D&&!A){TOKEN=null;bootOff();$('#login').style.display='';$('#le').textContent='Tak dapat sambung. Cuba lagi.'}
+  });
+})();
 </script>
 </body>
 </html>
