@@ -65,6 +65,14 @@ h1,h2,h3,p{margin:0}
 .seg button small{font-size:12.5px;font-weight:500;color:var(--ink2)}
 .seg button[data-aj=ads].on{box-shadow:inset 0 0 0 2px var(--c-ads);color:var(--c-ads)}
 .seg button[data-aj=coaching].on{box-shadow:inset 0 0 0 2px var(--c-coach);color:var(--c-coach)}
+.bk{margin:0 0 12px;padding:16px}.bk .bt small{display:block;color:#8e8e93;font-size:13px;font-weight:600}.bk .acc{display:block;font-size:26px;letter-spacing:.5px;margin:4px 0 2px;user-select:all;-webkit-user-select:all}.bk .bt span{color:#8e8e93;font-size:14px}.bk .bb{display:flex;gap:8px;margin-top:12px}.bk .bb .btn{flex:1}
+.qrw{margin-top:10px}.qr{display:block;width:100%;max-width:300px;margin:0 auto;border-radius:12px;background:#fff}
+.tabs{margin:0 0 14px;gap:6px;background:var(--card);padding:4px;border-radius:14px}.tabs button{height:40px;font-size:15px;background:transparent;border-radius:11px;color:var(--ink2)}.tabs button.on{background:#3a3a3c;color:#fff}
+.jc{margin-bottom:10px}.jh{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;margin-bottom:8px}.jh b{display:block;font-size:16px}.jh small,.pl small{display:block;color:var(--m,#8e8e93);font-size:12px;margin-top:2px}
+.rl{font-size:12px;font-weight:600;color:#8e8e93;margin:-2px 0 6px}.rl.b{color:#64d2ff}
+.chip{font-size:12px;font-weight:600;border-radius:999px;padding:4px 10px;white-space:nowrap;background:#2c2c2e}.chip.ok{color:#30d158}.chip.wait{color:#ffb340}
+.pl{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid rgba(255,255,255,.07);font-size:14px}.pl.tot{font-weight:600}.pl.tot span{color:#8e8e93;font-weight:500}
+.dn{margin:6px 0 14px}.dn summary{cursor:pointer;color:#8e8e93;padding:10px 4px;font-size:14px}
 .row.pr{flex-wrap:wrap}
 .row.pr .btn.sm{flex:1 1 100%;margin:2px 0 0;height:44px}
 #pm{position:fixed;inset:0;z-index:60;display:none;background:rgba(0,0,0,.45);align-items:flex-end;justify-content:center}
@@ -562,7 +570,7 @@ function openApp(){
   $('#ms').innerHTML=ml.map(function(k){return '<option value="'+k+'"'+(k===cur?' selected':'')+'>'+mshort(k)+' '+k.slice(0,4)+(k===D.liveMonth?' ●':'')+'</option>'}).join('');
   render();
 }
-function showLogin(msg){TOKEN=null;D=null;A=null;store.del('vgc_t');store.del('vgc_r');closePay&&closePay();$('#app').classList.remove('on');$('#admin').classList.remove('on');$('#login').style.display='';$('#p').value='';$('#le').textContent=msg||'';$('#lb').disabled=false}
+function showLogin(msg){aTab='bayar';TOKEN=null;D=null;A=null;store.del('vgc_t');store.del('vgc_r');closePay&&closePay();$('#app').classList.remove('on');$('#admin').classList.remove('on');$('#login').style.display='';$('#p').value='';$('#le').textContent=msg||'';$('#lb').disabled=false}
 function load(){
   return call('apiBootstrap',TOKEN).then(function(r){
     if(r&&r.auth){showLogin('Sesi tamat. Login semula.');return false}
@@ -656,29 +664,87 @@ function aAdsPanel(f){
     '<div class="card"><span class="muted">Belum ada untung Ads untuk dibayar.</span></div>';
   return '<p class="lead">Profit tutorial '+esc(f.name)+' 40% ikut bulan</p>'+rows+'<h2 class="sec">Bayaran direkod</h2>'+aPayList(f,'ads');
 }
+function copyTxt(t){
+  function fb(){var a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;opacity:0';document.body.appendChild(a);a.select();var ok=false;try{ok=document.execCommand('copy')}catch(e){}document.body.removeChild(a);return ok}
+  var done=function(ok){toast(ok?'Disalin ✓':'Tak dapat salin. Tekan lama pada nombor.',!ok)};
+  if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(function(){done(true)},function(){done(fb())})}else done(fb());
+}
+var QRC={};
+function qrImg(k,cb){
+  if(QRC[k]){cb(QRC[k]);return}
+  call('apiAdminQr',TOKEN,k).then(function(r){if(r&&r.ok){QRC[k]=r.img;cb(r.img)}else cb(null)}).catch(function(){cb(null)});
+}
+function aBank(f){
+  var b=f.bank;
+  if(!b)return '<div class="card bk"><div class="bt"><small>Akaun bank</small><span class="lead" style="margin:0">Belum ada maklumat bayaran untuk '+esc(f.name)+'</span></div></div>';
+  if(b.qr)return '<div class="card bk"><div class="bt"><small>'+esc(b.bank)+' · imbas QR untuk bayar</small></div><div class="qrw" data-qr="'+f.key+'"><span class="lead" style="margin:0">Memuatkan QR…</span></div></div>';
+  return '<div class="card bk"><div class="bt"><small>'+esc(b.bank)+'</small><b class="num acc">'+esc(b.acc)+'</b><span>'+esc(b.holder)+'</span></div>'+
+    '<div class="bb"><button class="btn sm" data-cp="'+esc(b.acc)+'">Salin no akaun</button><button class="btn sm ghost" data-cp="'+esc(b.bank+'\n'+b.acc+'\n'+b.holder)+'">Salin semua</button></div></div>';
+}
+function fillQr(root,k){
+  var w=root.querySelector('[data-qr="'+k+'"]');if(!w)return;
+  qrImg(k,function(img){
+    var w2=root.querySelector('[data-qr="'+k+'"]');if(!w2)return;
+    w2.innerHTML=img?'<img class="qr" alt="QR bayaran" src="'+img+'"><span class="lead" style="margin:8px 0 0;display:block;text-align:center">Tekan lama pada gambar untuk simpan, kemudian import dalam app bank.</span>':'<span class="lead" style="margin:0">QR tak dapat dimuat. Cuba Muat semula.</span>';
+  });
+}
+function aJobCard(x){
+  var st=x.state==='lunas'?'<span class="chip ok">Dah bayar</span>':(x.state==='separa'?'<span class="chip wait">Separa · baki '+rm(x.baki)+'</span>':'<span class="chip wait">Belum bayar '+rm(x.baki)+'</span>');
+  var meta=[x.source,x.date?x.date.split('-').reverse().join('/'):'',x.lokasi].filter(Boolean).join(' · ');
+  var hasB=x.parts.some(function(p){return p.t==='bahagian'});
+  var role=hasB?'Client sendiri · bahagian untung + upah':'Upah sahaja · bukan client sendiri';
+  var lines=x.parts.map(function(p){return '<div class="pl"><div><span>'+esc(p.label)+'</span>'+(p.note?'<small>'+esc(p.note)+'</small>':'')+'</div><b class="num">'+rm(p.amt)+'</b></div>'}).join('');
+  return '<div class="card jc"><div class="jh"><div><b>'+esc(x.name||x.id)+'</b><small>'+esc(x.id)+' · '+esc(meta)+'</small></div>'+st+'</div><div class="rl '+(hasB?'b':'')+'">'+role+'</div>'+lines+
+    '<div class="pl tot"><span>Jumlah job'+(x.paid>0.004?' · dah bayar '+rm(x.paid):'')+'</span><b class="num">'+rm(x.total)+'</b></div>'+
+    (x.baki>0.004?'<button class="btn sm" style="width:100%;margin-top:10px;height:44px" data-pay="coaching" data-job="'+esc(x.key)+'" data-jn="'+esc(x.name)+'" data-amt="'+x.baki+'">Rekod bayaran '+rm(x.baki)+'</button>':'')+'</div>';
+}
+function aPendCard(x){
+  var meta=[x.source,x.date?x.date.split('-').reverse().join('/'):'',x.lokasi].filter(Boolean).join(' · ');
+  var pend=x.harga>0&&x.masuk<x.harga-0.005;
+  var role=x.bahagian>0?'Client sendiri · bahagian untung + upah':'Upah sahaja · bukan client sendiri';
+  return '<div class="card jc"><div class="jh"><div><b>'+esc(x.name||x.id)+'</b><small>'+esc(x.id)+' · '+esc(meta)+'</small></div><span class="chip">'+esc(x.status||'Menunggu')+'</span></div>'+
+    '<div class="rl '+(x.bahagian>0?'b':'')+'">'+role+'</div>'+
+    '<div class="pl"><span>Anggaran dapat bila selesai</span><b class="num">'+rm(x.full)+'</b></div>'+
+    '<div class="pl tot"><span>'+(pend?'Klien baru bayar '+rm(x.masuk)+' daripada '+rm(x.harga):'Klien dah bayar penuh · tunggu job selesai')+'</span></div></div>';
+}
 function aCoachPanel(f){
-  var c=f.coaching,owed=Math.max(0,c.owed);
+  var c=f.coaching,owed=Math.max(0,c.owed),it=c.items||[];
+  var open=it.filter(function(x){return x.state!=='lunas'}),done=it.filter(function(x){return x.state==='lunas'});
+  var gross=it.reduce(function(a,x){return a+x.total},0);
   return '<p class="lead">Bayaran coaching dan upah job untuk '+esc(f.name)+'</p>'+
     '<div class="card"><div class="row" style="padding:0;border:0"><div class="t"><b>Baki belum bayar</b><span>Dari job yang dah training · dah dibayar '+rm(c.paid)+'</span></div><span class="a num '+(owed>0.005?'':'pos')+'" style="font-size:22px">'+(owed>0.005?rm(owed):'Selesai')+'</span></div>'+
-    (owed>0.005?'<button class="btn" data-pay="coaching" data-amt="'+owed+'">Rekod bayaran coaching</button>':'')+'</div>'+
+    (owed>0.005?'<p class="lead" style="margin:10px 0 0">Tekan butang pada job di bawah untuk rekod bayaran.</p>':'')+'</div>'+
+    (it.length?'<h2 class="sec">Kenapa baki ni</h2><p class="lead" style="margin-top:-6px">Jumlah semua job dah training '+rm(gross)+' − dah dibayar '+rm(c.paid)+' = baki '+rm(owed)+'. Bayaran dipadankan ikut nama job dalam lajur &quot;Untuk job&quot; (sheet).</p>'+
+      (open.length?open.map(aJobCard).join(''):'<div class="card"><span class="lead">Semua job dah selesai dibayar.</span></div>')+
+      (c.pending&&c.pending.length?'<h2 class="sec">Belum dikira · menunggu</h2><p class="lead" style="margin-top:-6px">Job ni belum training atau klien belum bayar penuh. Belum masuk dalam baki.</p>'+c.pending.map(aPendCard).join(''):'')+
+      (done.length?'<details class="dn"><summary>Dah selesai dibayar ('+done.length+' job)</summary>'+done.map(aJobCard).join('')+'</details>':''):'')+
     '<h2 class="sec">Bayaran direkod</h2>'+aPayList(f,'coaching');
 }
+var aTab='bayar';
+function aTabs(){return '<div class="seg tabs"><button data-at="bayar" class="'+(aTab==='bayar'?'on':'')+'">Bayaran</button><button data-at="akaun" class="'+(aTab==='akaun'?'on':'')+'">Akaun</button></div>'}
+function renderAkaun(){
+  $('#admin-main').innerHTML='<h1 class="title">Admin</h1>'+aTabs()+'<p class="lead">No akaun dan QR fighter untuk bayaran. Tekan butang untuk salin.</p>'+
+    A.fighters.map(function(x){return '<h2 class="sec">'+esc(x.name)+'</h2>'+aBank(x)}).join('');
+  A.fighters.forEach(function(x){if(x.bank&&x.bank.qr)fillQr($('#admin-main'),x.key)});
+}
 function renderAdmin(){
+  if(aTab==='akaun'){renderAkaun();return}
   var f=aF(),tot=0;
   var cards=A.fighters.map(function(x){tot+=x.belum;var tm=x.thisMonth;
     return '<button class="fc'+(x.key===aSel?' on':'')+'" data-af="'+x.key+'"><b>'+esc(x.name)+'</b><small>Bulan ni</small><span class="num">'+(tm?rm(tm.total):'RM0.00')+'</span><small>Belum bayar</small><span class="num '+(x.belum>0.005?'wait':'ok')+'">'+(x.belum>0.005?rm(x.belum):'Selesai')+'</span></button>'}).join('');
   var aB=f.ads.baki,cO=Math.max(0,f.coaching.owed);
-  $('#admin-main').innerHTML='<h1 class="title">Admin</h1><p class="lead">Semua fighter · belum bayar keseluruhan '+rm(tot)+'</p>'+
+  $('#admin-main').innerHTML='<h1 class="title">Admin</h1>'+aTabs()+'<p class="lead">Semua fighter · belum bayar keseluruhan '+rm(tot)+'</p>'+
     '<div class="afg">'+cards+'</div>'+
     '<h2 class="sec">'+esc(f.name)+'</h2>'+
     '<div class="seg"><button data-aj="ads" class="'+(aJ==='ads'?'on':'')+'">VGC Ads<small>'+(aB>0.005?'Baki '+rm(aB):'Selesai')+'</small></button>'+
     '<button data-aj="coaching" class="'+(aJ==='coaching'?'on':'')+'">Coaching<small>'+(cO>0.005?'Baki '+rm(cO):'Selesai')+'</small></button></div>'+
     (aJ==='ads'?aAdsPanel(f):aCoachPanel(f));
 }
-function openPay(kind,m,amt){
-  var f=aF();aPay={kind:kind,m:m||''};var fm=$('#pmf');
+function openPay(kind,m,amt,job,jn){
+  var f=aF();aPay={kind:kind,m:m||'',job:job||''};var fm=$('#pmf');
   $('#pmt').textContent='Rekod bayaran · '+f.name;
-  $('#pms').textContent=(kind==='ads'?'Profit Ads '+mlab(m):'Coaching')+' · baki '+rm(amt);
+  $('#pms').textContent=(kind==='ads'?'Profit Ads '+mlab(m):(jn?'Coaching · '+jn:'Coaching'))+' · baki '+rm(amt);
+
   fm.date.value=A.today;fm.date.max=A.today;fm.amt.value=(+amt).toFixed(2);fm.amt.max=(+amt).toFixed(2);fm.cara.value='Transfer';fm.nota.value='';
   $('#pmb').disabled=false;$('#pmb').textContent='Rekod '+rm(amt);$('#pm').classList.add('on');
 }
@@ -688,7 +754,7 @@ $('#pmc').onclick=closePay;
 $('#pm').addEventListener('click',function(e){if(e.target.id==='pm')closePay()});
 $('#pmf').addEventListener('submit',function(e){
   e.preventDefault();if(!aPay)return;var fm=e.target,b=$('#pmb');b.disabled=true;
-  call('apiAdminPay',TOKEN,{fighter:aSel,jenis:aPay.kind,month:aPay.m,amt:fm.amt.value,date:fm.date.value,cara:fm.cara.value,nota:fm.nota.value}).then(function(r){
+  call('apiAdminPay',TOKEN,{fighter:aSel,jenis:aPay.kind,month:aPay.m,job:aPay.job,amt:fm.amt.value,date:fm.date.value,cara:fm.cara.value,nota:fm.nota.value}).then(function(r){
     if(r&&r.auth){closePay();showLogin('Sesi tamat. Login semula.');return}
     if(!r||!r.ok){toast((r&&r.error)||'Gagal rekod.',true);b.disabled=false;return}
     closePay();toast('Bayaran direkod ✓');return loadAdmin();
@@ -697,7 +763,9 @@ $('#pmf').addEventListener('submit',function(e){
 $('#admin').addEventListener('click',function(e){
   var f=e.target.closest('[data-af]');if(f){aSel=f.dataset.af;renderAdmin();return}
   var j=e.target.closest('[data-aj]');if(j){aJ=j.dataset.aj;renderAdmin();return}
-  var p=e.target.closest('[data-pay]');if(p){openPay(p.dataset.pay,p.dataset.m,p.dataset.amt)}
+  var at=e.target.closest('[data-at]');if(at){aTab=at.dataset.at;renderAdmin();window.scrollTo(0,0);return}
+  var cp=e.target.closest('[data-cp]');if(cp){copyTxt(cp.dataset.cp);return}
+  var p=e.target.closest('[data-pay]');if(p){openPay(p.dataset.pay,p.dataset.m,p.dataset.amt,p.dataset.job,p.dataset.jn)}
 });
 $('#ar').onclick=function(){loadAdmin().then(function(ok){if(ok)toast('Dikemas kini')})};
 $('#alo').onclick=function(){var t=TOKEN;showLogin('');call('apiLogout',t).catch(function(){})};
